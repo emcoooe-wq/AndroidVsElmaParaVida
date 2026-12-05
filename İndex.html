@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bugdroid Escape - Masterpiece Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            user-select: none; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #000;
+        }
+        #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        #hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        .interactive { pointer-events: auto; }
+        #minimap-canvas { border: 2px solid rgba(255, 255, 255, 0.4); border-radius: 50%; background: rgba(15, 23, 42, 0.9); box-shadow: 0 0 15px rgba(56, 189, 248, 0.4); }
+    </style>
+</head>
+<body>
+
+<!-- Zorluk ve Müzik Seçim Ekranı -->
+<div id="screen-difficulty" class="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-6 text-center interactive">
+    <div class="bg-slate-900/95 border border-slate-700/80 p-8 rounded-3xl shadow-2xl max-w-lg w-full backdrop-blur-md">
+        <h1 class="text-4xl font-black text-emerald-400 mb-2 tracking-tight">BUGDROID ESCAPE</h1>
+        <p class="text-slate-300 text-sm mb-6">3 Yumurtayı Topla, Gizli Kırmızı Üsse Götür ve Uçma Gücünü Kazan!</p>
+        
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Zorluk Seviyesi Seç</div>
+        <div class="grid grid-cols-1 gap-3 mb-6">
+            <button onclick="startGame(3, 'action')" class="bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold py-3.5 px-6 rounded-xl transition flex justify-between items-center shadow-lg border border-emerald-500/50">
+                <span><i class="fa-solid fa-face-smile mr-2"></i> Kolay (3 Canavar)</span>
+                <span class="text-xs bg-emerald-900 px-2.5 py-1 rounded-full">Aksiyon Müzik</span>
+            </button>
+            <button onclick="startGame(6, 'chill')" class="bg-amber-600/80 hover:bg-amber-500 text-white font-bold py-3.5 px-6 rounded-xl transition flex justify-between items-center shadow-lg border border-amber-500/50">
+                <span><i class="fa-solid fa-face-meh mr-2"></i> Orta (6 Canavar)</span>
+                <span class="text-xs bg-amber-900 px-2.5 py-1 rounded-full">Chill Synth</span>
+            </button>
+            <button onclick="startGame(9, 'cyber')" class="bg-rose-600/80 hover:bg-rose-500 text-white font-bold py-3.5 px-6 rounded-xl transition flex justify-between items-center shadow-lg border border-rose-500/50">
+                <span><i class="fa-solid fa-face-dizzy mr-2"></i> Zor (9 Canavar)</span>
+                <span class="text-xs bg-rose-900 px-2.5 py-1 rounded-full">Cyber Loop</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="hud" class="hidden flex-col justify-between p-4 sm:p-6 text-white">
+    <div class="flex justify-between items-start">
+        <div class="bg-slate-900/80 backdrop-blur-md p-4 rounded-xl border border-slate-700/60 max-w-md shadow-lg">
+            <div class="text-xs uppercase tracking-wider text-emerald-400 font-bold mb-1">Görev Paneli</div>
+            <div id="objective-text" class="text-lg font-semibold flex items-center gap-2">
+                <i class="fa-solid fa-compass text-amber-400 animate-spin" style="animation-duration: 4s;"></i>
+                <span>Parlayan 3 Yumurtayı Topla (0/3)!</span>
+            </div>
+            <div id="status-bar" class="mt-2 text-xs text-slate-300 flex justify-between items-center border-t border-slate-800 pt-2">
+                <span>Yumurta: <strong id="egg-status" class="text-amber-400">0 / 3 Toplandı</strong></span>
+                <span>Can: <strong id="hp-status" class="text-emerald-400">100 HP</strong></span>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <button onclick="toggleMusic()" id="btn-music" class="bg-slate-900/80 hover:bg-slate-800 text-amber-400 border border-slate-700 p-3 rounded-xl shadow-lg interactive flex items-center gap-2 text-xs font-bold">
+                <i class="fa-solid fa-music"></i> <span id="music-text">Müzik: Açık</span>
+            </button>
+            <div class="relative flex flex-col items-center">
+                <canvas id="minimap-canvas" width="140" height="140"></canvas>
+                <span class="text-[10px] text-slate-400 font-bold mt-1 tracking-widest">RADAR</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="center-message" class="hidden text-center transition-all duration-300">
+        <span id="center-msg-text" class="bg-black/80 text-amber-300 border border-amber-500/50 px-6 py-2 rounded-full text-xl font-bold shadow-2xl backdrop-blur-sm">
+            YUMURTA ALINDI!
+        </span>
+    </div>
+
+    <div class="flex justify-between items-end">
+        <div class="bg-slate-900/80 backdrop-blur-md p-3 rounded-xl border border-slate-700/60 text-xs text-slate-300 space-y-1">
+            <div class="font-bold text-slate-100 mb-1">Kontroller:</div>
+            <div class="flex gap-3">
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-amber-300">WASD</kbd> Hareket</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-amber-300">SHIFT</kbd> Koş</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-amber-300">SPACE</kbd> Zıpla/Yüksel</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-amber-300">F</kbd> Uçma Modu</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-amber-300">C</kbd> Kamera</span>
+            </div>
+        </div>
+        <div class="flex gap-2 interactive">
+            <button onclick="isFirstPerson = !isFirstPerson" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-medium text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-2 shadow-lg">
+                <i class="fa-solid fa-camera"></i> Kamera (C)
+            </button>
+        </div>
+    </div>
+</div>
+
+<div id="screen-gameover" class="hidden fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-6 text-center interactive">
+    <div class="text-red-500 text-6xl sm:text-8xl font-black mb-2 tracking-tight"> OYUN BİTTİ </div>
+    <p class="text-slate-300 text-lg mb-8 max-w-md">Meyve canavarları seni yakaladı!</p>
+    <button onclick="location.reload()" class="bg-gradient-to-r from-red-600 to-rose-600 text-white font-bold text-lg px-8 py-3.5 rounded-2xl shadow-xl transition transform hover:scale-105">Tekrar Dene</button>
+</div>
+
+<div id="screen-win" class="hidden fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-6 text-center interactive">
+    <div class="text-rose-500 text-6xl sm:text-8xl font-black mb-2 tracking-tight"> UÇMA ÖZELLİĞİ AÇILDI! </div>
+    <p class="text-slate-200 text-lg mb-8 max-w-md">Gizli kırmızı binayı buldun ve uçma gücünü kazandın! Şimdi **F** tuşuna basarak uçabilirsin!</p>
+    <button onclick="closeWinScreen()" class="bg-gradient-to-r from-rose-500 to-red-600 text-white font-bold text-lg px-8 py-3.5 rounded-2xl shadow-xl transition transform hover:scale-105">Devam Et ve Uç!</button>
+</div>
+
+<script>
+let audioCtx = null;
+let musicInterval = null;
+let isMusicPlaying = true;
+let currentGenre = 'action';
+
+function initAudio(genre) {
+    currentGenre = genre;
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    startProceduralMusic();
+}
+
+function startProceduralMusic() {
+    if (musicInterval) clearInterval(musicInterval);
+    
+    const progression = currentGenre === 'action' ? [130.81, 164.81, 196.00, 220.00, 261.63] :
+                        currentGenre === 'chill' ? [110.00, 130.81, 146.83, 196.00, 220.00] :
+                        [123.47, 146.83, 185.00, 220.00, 246.94];
+
+    let noteIndex = 0;
+    musicInterval = setInterval(() => {
+        if (!isMusicPlaying || !audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        
+        osc.type = currentGenre === 'cyber' ? 'sawtooth' : currentGenre === 'chill' ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(progression[noteIndex % progression.length], audioCtx.currentTime);
+        
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.45);
+        
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.5);
+        noteIndex++;
+    }, 280);
+}
+
+function toggleMusic() {
+    isMusicPlaying = !isMusicPlaying;
+    if (isMusicPlaying && audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        startProceduralMusic();
+    } else if (musicInterval) {
+        clearInterval(musicInterval);
+    }
+    document.getElementById('music-text').innerText = isMusicPlaying ? "Müzik: Açık" : "Müzik: Kapalı";
+}
+
+const GRID_SIZE = 8;
+const BLOCK_SIZE = 40;
+const ROAD_WIDTH = 12;
+const MAP_HALF = (GRID_SIZE * BLOCK_SIZE) / 2;
+
+let enemyCount = 3;
+let baseEnemySpeed = 10.0;
+let isGameStarted = false;
+let isGameOver = false;
+let isGameWon = false;
+let collectedEggs = 0;
+const totalEggsNeeded = 3;
+let isFirstPerson = false;
+let playerHP = 100;
+let canFlyUnlocked = false;
+let isFlying = false;
+
+const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false, ShiftLeft: false, ShiftRight: false, Space: false };
+let yaw = 0;
+let velocityY = 0;
+let isGrounded = true;
+const GRAVITY = -28;
+const JUMP_FORCE = 11;
+
+const obstacleBoxes = [];
+let scene, camera, renderer, clock;
+let bugdroidGroup, bugdroidHead, bugdroidLeftArm, bugdroidRightArm, bugdroidLeftLeg, bugdroidRightLeg;
+let enemies = [];
+let eggs = [];
+let cars = [];
+let secretBaseMesh;
+let minimapCtx;
+
+function startGame(count, genre) {
+    enemyCount = count;
+    baseEnemySpeed = count === 3 ? 10.0 : count === 6 ? 11.5 : 13.2;
+    
+    isGameStarted = true;
+    document.getElementById('screen-difficulty').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('hud').classList.add('flex');
+    
+    initAudio(genre);
+    initScene();
+    animate();
+}
+
+function closeWinScreen() {
+    document.getElementById('screen-win').classList.add('hidden');
+}
+
+function createUltraRealisticFruitTexture(type) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    if (type === 'apple') {
+        const grad = ctx.createRadialGradient(220, 180, 20, 256, 256, 260);
+        grad.addColorStop(0, '#fca5a5'); grad.addColorStop(0.5, '#dc2626'); grad.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+        
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+        for (let i = 0; i < 300; i++) {
+            ctx.beginPath(); ctx.arc(Math.random()*512, Math.random()*512, 1 + Math.random()*3, 0, Math.PI*2); ctx.fill();
+        }
+    } else if (type === 'banana') {
+        const grad = ctx.createLinearGradient(0, 0, 512, 512);
+        grad.addColorStop(0, '#fef08a'); grad.addColorStop(0.4, '#eab308'); grad.addColorStop(1, '#854d0e');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+        
+        ctx.fillStyle = 'rgba(69, 26, 3, 0.4)';
+        for (let i = 0; i < 16; i++) { ctx.fillRect(0, i * 35, 512, 10); }
+    } else if (type === 'orange') {
+        const grad = ctx.createRadialGradient(180, 180, 20, 256, 256, 250);
+        grad.addColorStop(0, '#fdba74'); grad.addColorStop(0.6, '#f97316'); grad.addColorStop(1, '#9a3412');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+        
+        ctx.fillStyle = 'rgba(124, 45, 18, 0.65)';
+        for (let i = 0; i < 700; i++) {
+            ctx.beginPath(); ctx.arc(Math.random()*512, Math.random()*512, 1.8, 0, Math.PI*2); ctx.fill();
+        }
+    } else if (type === 'pear') {
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, '#bef264'); grad.addColorStop(0.5, '#65a30d'); grad.addColorStop(1, '#365314');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.4)';
+        for (let i = 0; i < 300; i++) {
+            ctx.beginPath(); ctx.arc(Math.random()*512, Math.random()*512, 2.2, 0, Math.PI*2); ctx.fill();
+        }
+    } else {
+        const grad = ctx.createRadialGradient(256, 256, 10, 256, 256, 250);
+        grad.addColorStop(0, '#fda4af'); grad.addColorStop(0.5, '#e11d48'); grad.addColorStop(1, '#881337');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+
+        ctx.fillStyle = '#fef08a';
+        for (let i = 0; i < 220; i++) {
+            ctx.beginPath(); ctx.arc(Math.random()*512, Math.random()*512, 2.5, 0, Math.PI*2); ctx.fill();
+        }
+    }
+
+    return new THREE.CanvasTexture(canvas);
+}
+
+function createBuildingTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 256, 512);
+    
+    for (let y = 20; y < 500; y += 35) {
+        for (let x = 20; x < 240; x += 35) {
+            ctx.fillStyle = Math.random() > 0.25 ? '#38bdf8' : '#1e293b';
+            ctx.fillRect(x, y, 22, 24);
+        }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
+function createBugdroid() {
+    bugdroidGroup = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xa4c639, roughness: 0.3, metalness: 0.1 });
+
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.2, 32), mat);
+    body.position.y = 1.6; body.castShadow = true;
+    bugdroidGroup.add(body);
+
+    bugdroidHead = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+    bugdroidHead.position.y = 2.7; bugdroidHead.castShadow = true;
+    bugdroidGroup.add(bugdroidHead);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), eyeMat);
+    leftEye.position.set(0.45, 3.1, 0.95);
+    const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), eyeMat);
+    rightEye.position.set(-0.45, 3.1, 0.95);
+    bugdroidGroup.add(leftEye); bugdroidGroup.add(rightEye);
+
+    const armGeo = new THREE.CylinderGeometry(0.3, 0.3, 1.6, 16);
+    armGeo.translate(0, -0.8, 0);
+    bugdroidLeftArm = new THREE.Mesh(armGeo, mat); bugdroidLeftArm.position.set(1.5, 2.6, 0);
+    bugdroidRightArm = new THREE.Mesh(armGeo, mat); bugdroidRightArm.position.set(-1.5, 2.6, 0);
+    bugdroidGroup.add(bugdroidLeftArm); bugdroidGroup.add(bugdroidRightArm);
+
+    const legGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.2, 16);
+    legGeo.translate(0, -0.6, 0);
+    bugdroidLeftLeg = new THREE.Mesh(legGeo, mat); bugdroidLeftLeg.position.set(0.6, 0.7, 0);
+    bugdroidRightLeg = new THREE.Mesh(legGeo, mat); bugdroidRightLeg.position.set(-0.6, 0.7, 0);
+    bugdroidGroup.add(bugdroidLeftLeg); bugdroidGroup.add(bugdroidRightLeg);
+
+    bugdroidGroup.scale.set(0.85, 0.85, 0.85);
+    bugdroidGroup.position.set(0, 0, 0);
+    scene.add(bugdroidGroup);
+}
+
+function spawnEnemies() {
+    const fruitTypes = ['apple', 'banana', 'orange', 'pear', 'strawberry'];
+    for (let i = 0; i < enemyCount; i++) {
+        const enemyGroup = new THREE.Group();
+        const fType = fruitTypes[i % fruitTypes.length];
+        const tex = createUltraRealisticFruitTexture(fType);
+        const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, metalness: 0.15 });
+
+        if (fType === 'apple') {
+            const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 32, 32), mat);
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.7), new THREE.MeshStandardMaterial({ color: 0x3f1f0b }));
+            stem.position.y = 1.7;
+            body.castShadow = true; enemyGroup.add(body); enemyGroup.add(stem);
+        } else if (fType === 'banana') {
+            const bananaGeo = new THREE.CylinderGeometry(0.55, 0.55, 3.8, 16);
+            bananaGeo.rotateZ(Math.PI / 4);
+            const body = new THREE.Mesh(bananaGeo, mat);
+            body.castShadow = true; enemyGroup.add(body);
+        } else if (fType === 'orange') {
+            const body = new THREE.Mesh(new THREE.SphereGeometry(1.5, 32, 32), mat);
+            body.castShadow = true; enemyGroup.add(body);
+        } else if (fType === 'pear') {
+            const pearGeo = new THREE.SphereGeometry(1.5, 32, 32);
+            pearGeo.scale(1, 1.6, 1);
+            const body = new THREE.Mesh(pearGeo, mat);
+            body.castShadow = true; enemyGroup.add(body);
+        } else {
+            const strawGeo = new THREE.ConeGeometry(1.5, 2.8, 16);
+            const body = new THREE.Mesh(strawGeo, mat);
+            body.castShadow = true; enemyGroup.add(body);
+        }
+
+        const angle = (i / enemyCount) * Math.PI * 2;
+        const dist = MAP_HALF - 35;
+        enemyGroup.position.set(Math.cos(angle) * dist, 2, Math.sin(angle) * dist);
+        scene.add(enemyGroup);
+        enemies.push(enemyGroup);
+    }
+}
+
+function buildCityEnvironment() {
+    const groundGeo = new THREE.PlaneGeometry(GRID_SIZE * BLOCK_SIZE + 30, GRID_SIZE * BLOCK_SIZE + 30);
+    const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Gizli Kırmızı Bina ve Üssü
+    const secretGroup = new THREE.Group();
+    const secretBody = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 45, 18),
+        new THREE.MeshStandardMaterial({ color: 0x180507, roughness: 0.2, metalness: 0.8 })
+    );
+    secretBody.position.y = 22.5;
+    secretGroup.add(secretBody);
+
+    for (let i = 10; i < 40; i += 12) {
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(10.5, 0.8, 16, 40),
+            new THREE.MeshBasicMaterial({ color: 0xef4444 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = i;
+        secretGroup.add(ring);
+    }
+
+    secretBaseMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(9, 9, 0.3, 32),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.8 })
+    );
+    secretBaseMesh.position.set(100, 0.15, -100);
+    secretGroup.position.set(100, 0, -100);
+    scene.add(secretGroup);
+    obstacleBoxes.push(new THREE.Box3().setFromObject(secretGroup));
+
+    const bTex = createBuildingTexture();
+
+    for (let row = 0; row < GRID_SIZE; row++) {
+        for (let col = 0; col < GRID_SIZE; col++) {
+            if ((row + col) % 3 === 0) continue;
+
+            const x = (col - GRID_SIZE / 2) * BLOCK_SIZE + BLOCK_SIZE / 2;
+            const z = (row - GRID_SIZE / 2) * BLOCK_SIZE + BLOCK_SIZE / 2;
+
+            if (Math.abs(x) < 25 && Math.abs(z) < 25) continue;
+
+            const bWidth = BLOCK_SIZE - ROAD_WIDTH;
+            const bDepth = BLOCK_SIZE - ROAD_WIDTH;
+            const height = 28 + Math.random() * 45;
+
+            const buildingMa
